@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--SELLO: Actualizado el 6 de diciembre de 2026 a las 19:30 · Actualización N° 14-->
+<!--SELLO: Actualizado el 6 de diciembre de 2026 a las 19:36 · Actualización N° 15-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -39,18 +39,38 @@ form input{width:100%;font-size:20px;padding:14px;border:2px solid #b8c9c4;borde
 .app b{display:block;font-size:20px}
 .app span{display:block;font-size:15px;color:#52687b;margin-top:2px}
 footer{max-width:640px;margin:10px auto 30px;padding:0 18px;font-size:13px;color:#6b7f90;text-align:center}
-#visor{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#visor{position:fixed;inset:0;z-index:10;background:#fff;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #visor.on{display:flex}
 #barra{background:var(--verde);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 14px}
 #barra button{background:#fff;color:var(--verde);border:0;border-radius:10px;font-size:17px;font-weight:700;padding:9px 14px}
 #barra div{font-size:18px;font-weight:600}
 #marco{flex:1;border:0;width:100%;background:#fff}
+#visor.full{background:#000}
+#visor.full #barra{display:none}
+#visor.full #marco{background:#000}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header .tx{min-width:0}
+#aInicio{display:none;flex:none;background:#fff;color:var(--verde);border:0;border-radius:10px;font-size:16px;font-weight:700;padding:9px 12px}
+#inicio{position:fixed;inset:0;z-index:5;background:var(--fondo);display:none;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#inicio.on{display:flex}
+#bazul{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;width:100%;border:0;border-radius:28px;background:#1d4ed8;color:#fff;font:inherit;padding:20px;box-shadow:0 6px 22px #1d4ed866;text-align:center}
+#bazul:active{transform:scale(.99);background:#1a43bb}
+#bazul .t{font-size:clamp(32px,10vw,54px);font-weight:800;line-height:1.15}
+#bazul .s{font-size:clamp(18px,4.6vw,24px);font-weight:600;opacity:.92}
+#avanzar{flex:none;margin-top:12px;align-self:flex-end;background:transparent;color:#40566a;border:0;font:inherit;font-size:19px;font-weight:700;padding:12px 6px}
+#ver{flex:none;text-align:center;font-size:13px;color:#6b7f90}
 </style>
 </head>
 <body>
-<header><h1>Mis Temas</h1><p id="sub">Mis herramientas en el iPhone</p></header>
+<header><div class="tx"><h1>Mis Temas</h1><p id="sub">Mis herramientas en el iPhone</p></div><button id="aInicio" type="button">‹ Inicio</button></header>
 <main id="main"><p class="msg">Cargando…</p></main>
 <footer id="pie"></footer>
+
+<div id="inicio">
+  <button id="bazul" type="button"><span class="t">Documentos digitales del vehículo</span><span class="s" id="bs">Toca aquí para mostrar a Carabineros</span></button>
+  <button id="avanzar" type="button">Mis herramientas ›</button>
+  <div id="ver"></div>
+</div>
 
 <div id="visor">
   <div id="barra"><button id="volver" type="button">← Volver</button><div id="titulo"></div></div>
@@ -80,7 +100,7 @@ function limpiar(){main.textContent=""}
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 
 function pedirClave(error){
-  limpiar();
+  limpiar();ocultarInicio();pendienteDocs=false;$("aInicio").style.display="none";
   var f=el("form");
   var l=el("label",null,"Clave de Mis Temas"); l.htmlFor="pw";
   var i=el("input"); i.id="pw"; i.type="password"; i.autocomplete="current-password"; i.autocapitalize="none"; i.autocorrect="off";
@@ -103,8 +123,11 @@ async function entrar(pw){
     clave=pw;
     try{ localStorage.setItem(CLAVE_KEY,pw); }catch(e){}
     mostrar(cat);
+    mostrarInicio();
+    precargar();
+    if(pendienteDocs){pendienteDocs=false;abrirDocs()}
   }catch(e){
-    limpiar(); main.append(el("p","msg err","No pude abrir: "+e.message));
+    limpiar(); ocultarInicio(); pendienteDocs=false; main.append(el("p","msg err","No pude abrir: "+e.message));
     var b=el("button","btn","Reintentar"); b.onclick=function(){entrar(pw)}; main.append(b);
   }
 }
@@ -114,7 +137,7 @@ function mostrar(cat,aviso,tipo){
   limpiar();actual=cat;
   document.title="Mis Temas";
   $("sub").textContent="Mis herramientas en el iPhone · Actualización N° "+(cat.n||"?");
-  pie.textContent=cat.sello||"";
+  pie.textContent=cat.sello||"";$("ver").textContent=cat.sello||"";
   if(aviso){main.append(el("div","aviso"+(tipo?" "+tipo:""),aviso))}
   if(!cat.apps||!cat.apps.length){ main.append(el("p","msg","Todavía no hay herramientas publicadas.")); }
   var lista=el("div","lista");
@@ -139,27 +162,68 @@ async function actualizar(){
     await pausa(Math.max(0,1800-(Date.now()-t0)));
     var igual=antes&&cat.n===antes.n;
     mostrar(cat,igual?"✔ Ya tienes la última versión (N° "+cat.n+")":"✔ Se actualizó: ahora tienes la N° "+cat.n);
+    precargar();
   }catch(e){
     await pausa(Math.max(0,1800-(Date.now()-t0)));
     mostrar(antes,"No pude revisar las novedades: "+e.message+". Revisa tu internet.","err");
   }
 }
-async function abrirApp(a){
+async function abrirApp(a,carab){
+  window.IR_CARAB=!!carab;
+  $("visor").classList.toggle("full",!!carab);
   $("titulo").textContent=a.nombre;
   $("visor").classList.add("on");
-  $("marco").srcdoc="<p style='font:20px system-ui;padding:30px;color:#40566a'>Abriendo…</p>";
+  $("marco").srcdoc=carab?"<body style='margin:0;background:#000;color:#fff;font:22px system-ui;display:flex;align-items:center;justify-content:center;height:100vh'>Abriendo…</body>":"<p style='font:20px system-ui;padding:30px;color:#40566a'>Abriendo…</p>";
   try{
-    var sobre=await traer("apps/"+encodeURIComponent(a.slug)+".enc.json");
-    $("marco").srcdoc=await abrirSobre(sobre,clave);
+    var html=(carab&&cacheApp[a.slug])||await bajarApp(a);
+    $("marco").srcdoc=html;
+    if(carab) precargar();
   }catch(e){
+    window.IR_CARAB=false;$("visor").classList.remove("full");
     $("marco").srcdoc="<p style='font:20px system-ui;padding:30px;color:#b3261e'>No pude abrir esta herramienta: "+String(e.message).replace(/</g,"&lt;")+"</p>";
   }
 }
-$("volver").onclick=function(){$("visor").classList.remove("on");$("marco").srcdoc=""};
+var cacheApp={};
+async function bajarApp(a){
+  var sobre=await traer("apps/"+encodeURIComponent(a.slug)+".enc.json");
+  var html=await abrirSobre(sobre,clave);
+  if(a.slug==="documentos-vehiculo") cacheApp[a.slug]=html;
+  return html;
+}
+function appDocs(){
+  if(!actual||!actual.apps) return null;
+  for(var i=0;i<actual.apps.length;i++) if(actual.apps[i].slug==="documentos-vehiculo") return actual.apps[i];
+  return null;
+}
+function precargar(){var a=appDocs();if(a) bajarApp(a).catch(function(){})}
+/* ---------- primera hoja: solo el botón azul ---------- */
+var pendienteDocs=false;
+function mostrarInicio(){$("aInicio").style.display="block";$("inicio").classList.add("on");$("bs").textContent="Toca aquí para mostrar a Carabineros"}
+function ocultarInicio(){$("inicio").classList.remove("on")}
+function abrirDocs(){
+  var a=appDocs();
+  if(!a){ocultarInicio();return}
+  abrirApp(a,true);
+}
+$("bazul").onclick=function(){
+  if(!actual){pendienteDocs=true;$("bs").textContent="Abriendo…";return}
+  abrirDocs();
+};
+$("avanzar").onclick=ocultarInicio;
+$("aInicio").onclick=mostrarInicio;
+(function(){
+  var x0=null,y0=null,ini=$("inicio");
+  ini.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+  ini.addEventListener("touchend",function(e){if(x0===null)return;var t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(dx<-70&&Math.abs(dy)<Math.abs(dx)) ocultarInicio()},{passive:true});
+})();
+/* lo usa la herramienta de documentos */
+window.pantallaCompleta=function(on){$("visor").classList.toggle("full",!!on)};
+window.cerrarVisor=function(){$("visor").classList.remove("on","full");$("marco").srcdoc="";window.IR_CARAB=false;mostrarInicio()};
+$("volver").onclick=function(){$("visor").classList.remove("on","full");$("marco").srcdoc="";window.IR_CARAB=false};
 
 (function(){
   var guardada=null; try{guardada=localStorage.getItem(CLAVE_KEY)}catch(e){}
-  if(guardada) entrar(guardada); else pedirClave();
+  if(guardada){mostrarInicio();entrar(guardada)} else pedirClave();
 })();
 </script>
 </body>
