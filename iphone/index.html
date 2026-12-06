@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--SELLO: Actualizado el 6 de diciembre de 2026 a las 13:17 · Actualización N° 6-->
+<!--SELLO: Actualizado el 6 de diciembre de 2026 a las 13:24 · Actualización N° 7-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -30,6 +30,9 @@ form input{width:100%;font-size:20px;padding:14px;border:2px solid #b8c9c4;borde
 .btn{display:block;width:100%;font-size:20px;font-weight:700;padding:16px;margin-top:14px;border:0;border-radius:14px;background:var(--verde);color:#fff}
 .btn.sec{background:#fff;color:var(--verde);border:2px solid var(--verde)}
 .lista{display:grid;gap:14px}
+.aviso{background:#dff3e6;color:#0b7a3b;border-radius:14px;padding:14px;font-size:18px;font-weight:700;text-align:center;margin-bottom:14px}
+.aviso.err{background:#fde0de;color:#b3261e}
+.aviso.pen{background:#e8edf0;color:#40566a}
 .app{display:flex;align-items:center;gap:16px;width:100%;text-align:left;background:#fff;border:0;border-radius:18px;padding:18px;box-shadow:0 2px 10px #0001;font:inherit;color:inherit}
 .app:active{transform:scale(.98)}
 .app .ic{font-size:40px;line-height:1;width:56px;text-align:center}
@@ -59,7 +62,7 @@ footer{max-width:640px;margin:10px auto 30px;padding:0 18px;font-size:13px;color
 var CLAVE_KEY="mistemas.clave";
 var $=function(id){return document.getElementById(id)};
 var main=$("main"), pie=$("pie");
-var clave="";
+var clave="",actual=null;
 
 function b64(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})}
 async function abrirSobre(sobre,pw){
@@ -106,10 +109,13 @@ async function entrar(pw){
   }
 }
 
-function mostrar(cat){
-  limpiar();
+function pausa(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function mostrar(cat,aviso,tipo){
+  limpiar();actual=cat;
   document.title="Mis Temas";
+  $("sub").textContent="Mis herramientas en el iPhone · Actualización N° "+(cat.n||"?");
   pie.textContent=cat.sello||"";
+  if(aviso){main.append(el("div","aviso"+(tipo?" "+tipo:""),aviso))}
   if(!cat.apps||!cat.apps.length){ main.append(el("p","msg","Todavía no hay herramientas publicadas.")); }
   var lista=el("div","lista");
   cat.apps.forEach(function(a){
@@ -120,11 +126,24 @@ function mostrar(cat){
     lista.append(b);
   });
   main.append(lista);
-  var act=el("button","btn sec","Actualizar lista"); act.onclick=function(){location.reload()};
+  var act=el("button","btn sec","Actualizar lista"); act.onclick=function(){actualizar()};
   var sal=el("button","btn sec","Cambiar clave / salir"); sal.onclick=function(){try{localStorage.removeItem(CLAVE_KEY)}catch(e){} location.reload()};
   main.append(act,sal);
 }
 
+async function actualizar(){
+  var antes=actual,t0=Date.now();
+  mostrar(antes,"Buscando novedades…","pen");
+  try{
+    var sobre=await traer("catalogo.enc.json"),cat=JSON.parse(await abrirSobre(sobre,clave));
+    await pausa(Math.max(0,1800-(Date.now()-t0)));
+    var igual=antes&&cat.n===antes.n;
+    mostrar(cat,igual?"✔ Ya tienes la última versión (N° "+cat.n+")":"✔ Se actualizó: ahora tienes la N° "+cat.n);
+  }catch(e){
+    await pausa(Math.max(0,1800-(Date.now()-t0)));
+    mostrar(antes,"No pude revisar las novedades: "+e.message+". Revisa tu internet.","err");
+  }
+}
 async function abrirApp(a){
   $("titulo").textContent=a.nombre;
   $("visor").classList.add("on");
