@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--SELLO: Actualizado el 6 de diciembre de 2026 a las 19:36 · Actualización N° 15-->
+<!--SELLO: Actualizado el 7 de diciembre de 2026 a las 10:50 · Actualización N° 16-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -78,6 +78,19 @@ header .tx{min-width:0}
 </div>
 
 <script>
+/* Si la página guardada en el teléfono es más vieja que la publicada, se recarga sola */
+var PAGINA_N=16;
+async function revisarPagina(){
+  try{
+    if(document.getElementById("visor").classList.contains("on")) return;
+    var h=await fetch("index.html?rev="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()});
+    var m=h.match(/var PAGINA_N=(\d+);/); if(!m) return;
+    var n=parseInt(m[1],10);
+    if(n>PAGINA_N && location.search.indexOf("n="+n)<0) location.replace(location.pathname+"?n="+n);
+  }catch(e){}
+}
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible") revisarPagina()});
+setTimeout(revisarPagina,1500);
 "use strict";
 var CLAVE_KEY="mistemas.clave";
 var $=function(id){return document.getElementById(id)};

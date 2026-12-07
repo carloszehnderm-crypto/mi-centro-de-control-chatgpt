@@ -85,6 +85,8 @@ def guardar_catalogo(cat, clave):
     # sello visible al inicio del index.html
     h = INDEX.read_text("utf-8")
     h = re.sub(r"<!--SELLO:.*?-->", f"<!--SELLO: {cat['sello']}-->", h, count=1)
+    # numero de la propia pagina: si el telefono tiene una pagina mas vieja, se recarga sola
+    h = re.sub(r"var PAGINA_N=\d+;", f"var PAGINA_N={cat['n']};", h, count=1)
     INDEX.write_text(h, "utf-8")
     return cat["sello"]
 
