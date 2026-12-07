@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--SELLO: Actualizado el 7 de diciembre de 2026 a las 10:59 · Actualización N° 17-->
+<!--SELLO: Actualizado el 7 de diciembre de 2026 a las 11:04 · Actualización N° 18-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -59,6 +59,7 @@ header .tx{min-width:0}
 #bazul .s{font-size:clamp(18px,4.6vw,24px);font-weight:600;opacity:.92}
 #avanzar{flex:none;margin-top:12px;align-self:flex-end;background:transparent;color:#40566a;border:0;font:inherit;font-size:19px;font-weight:700;padding:12px 6px}
 #ver{flex:none;text-align:center;font-size:13px;color:#6b7f90}
+#ver,footer{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -79,11 +80,13 @@ header .tx{min-width:0}
 
 <script>
 /* Si la página guardada en el teléfono es más vieja que la publicada, se recarga sola */
-var PAGINA_N=17;
+var PAGINA_N=18;
 async function revisarPagina(){
   try{
     if(document.getElementById("visor").classList.contains("on")) return;
-    var h=await fetch("index.html?rev="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()});
+    var rr=await fetch("index.html?rev="+Date.now(),{cache:"no-store",headers:{"X-Fresco":"1"}});
+    if(rr.headers.get("X-Cache-SW")) return;
+    var h=await rr.text();
     var m=h.match(/var PAGINA_N=(\d+);/); if(!m) return;
     var n=parseInt(m[1],10);
     if(n>PAGINA_N && location.search.indexOf("n="+n)<0) location.replace(location.pathname+"?n="+n);
@@ -91,6 +94,7 @@ async function revisarPagina(){
 }
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible") revisarPagina()});
 setTimeout(revisarPagina,1500);
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 "use strict";
 var CLAVE_KEY="mistemas.clave";
 var $=function(id){return document.getElementById(id)};
@@ -104,9 +108,13 @@ async function abrirSobre(sobre,pw){
   var buf=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(sobre.i)},k,b64(sobre.d));
   return new TextDecoder().decode(buf);
 }
-async function traer(ruta){
-  var r=await fetch(ruta+"?t="+Date.now(),{cache:"no-store"});
+var SIN_RED=false;   /* true si lo último que se leyó salió de lo guardado en el teléfono */
+async function traer(ruta,fresco){
+  var r=await fetch(ruta+"?t="+Date.now(),{cache:"no-store",headers:fresco?{"X-Fresco":"1"}:{}});
+  var guardado=!!r.headers.get("X-Cache-SW");
+  if(fresco&&guardado) throw new Error("no hay conexión a internet");
   if(!r.ok) throw new Error("No se pudo leer "+ruta+" ("+r.status+")");
+  if(ruta.indexOf("catalogo")===0) SIN_RED=guardado;
   return r.json();
 }
 function limpiar(){main.textContent=""}
@@ -129,13 +137,14 @@ async function entrar(pw){
   limpiar(); main.append(el("p","msg","Abriendo…"));
   try{
     if(!window.crypto||!crypto.subtle) throw new Error("Este navegador no permite abrir contenido cifrado.");
+    PRE_APP=traer("apps/documentos-vehiculo.enc.json"); PRE_APP.catch(function(){});
     var sobre=await traer("catalogo.enc.json");
-    var cat;
+    var cat,sinRed=SIN_RED;
     try{ cat=JSON.parse(await abrirSobre(sobre,pw)); }
     catch(e){ localStorage.removeItem(CLAVE_KEY); return pedirClave("La clave no es correcta. Inténtalo de nuevo."); }
     clave=pw;
     try{ localStorage.setItem(CLAVE_KEY,pw); }catch(e){}
-    mostrar(cat);
+    mostrar(cat,sinRed?"Sin internet: usando lo guardado en el teléfono.":null,"pen");
     mostrarInicio();
     precargar();
     if(pendienteDocs){pendienteDocs=false;abrirDocs()}
@@ -165,17 +174,31 @@ function mostrar(cat,aviso,tipo){
   var act=el("button","btn sec","Actualizar lista"); act.onclick=function(){actualizar()};
   var sal=el("button","btn sec","Cambiar clave / salir"); sal.onclick=function(){try{localStorage.removeItem(CLAVE_KEY)}catch(e){} location.reload()};
   main.append(act,sal);
+  setTimeout(marcarSinRed,1200);
+}
+/* dice si ya quedó guardado en el teléfono lo necesario para abrir sin internet */
+async function marcarSinRed(){
+  var t="";
+  try{
+    if(!("caches" in window)||!navigator.serviceWorker||!navigator.serviceWorker.controller){ t="Para usar sin internet: cierra la aplicación y ábrela otra vez con internet" }
+    else{
+      var c=await caches.open("mistemas-sw-1"),b=location.pathname.replace(/[^\/]*$/,"");
+      var ok=await Promise.all([b,b+"catalogo.enc.json",b+"apps/documentos-vehiculo.enc.json"].map(function(k){return c.match(k)}));
+      t=ok.every(Boolean)?"✔ Guardado para usar sin internet":"Guardando para usar sin internet…";
+    }
+  }catch(e){}
+  if(t&&actual){var s=(actual.sello||"")+"\n"+t;$("ver").textContent=s;pie.textContent=s}
 }
 
 async function actualizar(){
   var antes=actual,t0=Date.now();
   mostrar(antes,"Buscando novedades…","pen");
   try{
-    var sobre=await traer("catalogo.enc.json"),cat=JSON.parse(await abrirSobre(sobre,clave));
+    var sobre=await traer("catalogo.enc.json",true),cat=JSON.parse(await abrirSobre(sobre,clave));
     await pausa(Math.max(0,1800-(Date.now()-t0)));
     var igual=antes&&cat.n===antes.n;
     mostrar(cat,igual?"✔ Ya tienes la última versión (N° "+cat.n+")":"✔ Se actualizó: ahora tienes la N° "+cat.n);
-    precargar();
+    precargar(true);
   }catch(e){
     await pausa(Math.max(0,1800-(Date.now()-t0)));
     mostrar(antes,"No pude revisar las novedades: "+e.message+". Revisa tu internet.","err");
@@ -197,8 +220,11 @@ async function abrirApp(a,carab){
   }
 }
 var cacheApp={};
-async function bajarApp(a){
-  var sobre=await traer("apps/"+encodeURIComponent(a.slug)+".enc.json");
+var PRE_APP=null;   /* la herramienta de documentos se pide a la vez que la lista, para no esperar dos veces */
+async function bajarApp(a,fresco){
+  var sobre=null;
+  if(a.slug==="documentos-vehiculo"&&!fresco&&PRE_APP){try{sobre=await PRE_APP}catch(e){} PRE_APP=null}
+  if(!sobre) sobre=await traer("apps/"+encodeURIComponent(a.slug)+".enc.json",fresco);
   var html=await abrirSobre(sobre,clave);
   if(a.slug==="documentos-vehiculo") cacheApp[a.slug]=html;
   return html;
@@ -208,7 +234,7 @@ function appDocs(){
   for(var i=0;i<actual.apps.length;i++) if(actual.apps[i].slug==="documentos-vehiculo") return actual.apps[i];
   return null;
 }
-function precargar(){var a=appDocs();if(a) bajarApp(a).catch(function(){})}
+function precargar(fresco){var a=appDocs();if(a) bajarApp(a,fresco).catch(function(){})}
 /* ---------- primera hoja: solo el botón azul ---------- */
 var pendienteDocs=false;
 function mostrarInicio(){$("aInicio").style.display="block";$("inicio").classList.add("on");$("bs").textContent="Toca aquí para mostrar a Carabineros"}
